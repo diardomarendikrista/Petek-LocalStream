@@ -62,6 +62,8 @@ export default function VideoPlayer({
   const [showControls, setShowControls] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<number | null>(null);
+  const controlsRef = useRef(true);
+  controlsRef.current = showControls;
 
   // gesture state
   const gesture = useRef<{
@@ -300,17 +302,19 @@ export default function VideoPlayer({
       poke();
     } else {
       lastTap.current = { t: now, x };
-      window.setTimeout(() => {
-        // single tap (not followed by second) toggles controls
-        if (lastTap.current.t === now) {
-          lastTap.current = { t: 0, x: 0 };
-          setShowControls((s) => {
-            if (!s) poke();
-            else window.clearTimeout(hideTimer.current);
-            return !s;
-          });
-        }
-      }, 300);
+      if (!controlsRef.current) {
+        // hidden -> show instantly
+        poke();
+      } else {
+        // visible -> hide, but wait to rule out a double-tap
+        window.setTimeout(() => {
+          if (lastTap.current.t === now) {
+            lastTap.current = { t: 0, x: 0 };
+            window.clearTimeout(hideTimer.current);
+            setShowControls(false);
+          }
+        }, 300);
+      }
     }
   };
 
@@ -322,7 +326,10 @@ export default function VideoPlayer({
     <div
       ref={containerRef}
       className="fixed inset-0 z-50 bg-black select-none flex items-center justify-center"
-      onMouseMove={poke}
+      onPointerMove={(e) => {
+        // real mouse only: touch taps emit emulated mouse events that re-show controls
+        if (e.pointerType === "mouse") poke();
+      }}
     >
       <video
         ref={videoRef}
@@ -369,6 +376,7 @@ export default function VideoPlayer({
 
       {/* top bar */}
       <div
+        onPointerDown={poke}
         className={`absolute top-0 inset-x-0 flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8 transition-opacity ${showControls ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         <button
@@ -390,6 +398,7 @@ export default function VideoPlayer({
 
       {/* bottom controls */}
       <div
+        onPointerDown={poke}
         className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 to-transparent px-3 pt-10 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-opacity ${showControls ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         {/* seek bar */}
