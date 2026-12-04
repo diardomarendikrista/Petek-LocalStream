@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, Tray, Menu, dialog } = require("electron");
 const path = require("path");
 const { spawn, fork } = require("child_process");
 // removed axios
@@ -141,6 +141,14 @@ app.on("window-all-closed", function () {
   if (process.platform !== "darwin") {
     app.quit();
   }
+});
+
+ipcMain.handle("pick-folder", async (_e, defaultPath) => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    properties: ["openDirectory"],
+    defaultPath: defaultPath || undefined,
+  });
+  return res.canceled ? null : res.filePaths[0];
 });
 
 ipcMain.on("quit-app", () => {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, X, FolderOpen } from 'lucide-react';
 
 export default function Settings() {
   const queryClient = useQueryClient();
@@ -11,6 +11,17 @@ export default function Settings() {
   const [showDropdown, setShowDropdown] = useState(false);
   
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Folder chooser only works inside the Electron desktop app
+  const isDesktop = !!(window as any).require;
+  const browse = async () => {
+    const { ipcRenderer } = (window as any).require('electron');
+    const picked = await ipcRenderer.invoke('pick-folder', folder);
+    if (picked) {
+      setFolder(picked);
+      setShowDropdown(false);
+    }
+  };
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -78,7 +89,8 @@ export default function Settings() {
       <div className="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 space-y-4">
         <div ref={dropdownRef} className="relative z-20">
           <label className="block text-gray-400 mb-1">Shared Folder Path</label>
-          <div className="relative flex items-center">
+          <div className="flex items-center gap-2">
+          <div className="relative flex flex-1 items-center">
             <input 
               type="text" 
               value={folder}
@@ -112,6 +124,15 @@ export default function Settings() {
                 <ChevronDown size={20} />
               </button>
             </div>
+          </div>
+          {isDesktop && (
+            <button
+              onClick={(e) => { e.preventDefault(); browse(); }}
+              className="flex shrink-0 items-center gap-2 rounded border border-gray-600 bg-gray-700 px-3 py-2 text-sm hover:bg-gray-600"
+            >
+              <FolderOpen size={18} /> Browse
+            </button>
+          )}
           </div>
           
           {showDropdown && folderHistory.length > 0 && (
