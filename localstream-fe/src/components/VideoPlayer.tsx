@@ -56,9 +56,17 @@ export default function VideoPlayer({
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolume] = useState(1);
-  const [muted, setMuted] = useState(false);
-  const [loop, setLoop] = useState<LoopMode>("off");
+  const [volume, setVolume] = useState(() => {
+    const n = parseFloat(localStorage.getItem("ls-volume") ?? "1");
+    return isNaN(n) ? 1 : Math.max(0, Math.min(1, n));
+  });
+  const [muted, setMuted] = useState(
+    () => localStorage.getItem("ls-muted") === "1",
+  );
+  const [loop, setLoop] = useState<LoopMode>(() => {
+    const l = localStorage.getItem("ls-loop");
+    return l === "one" || l === "all" ? l : "off";
+  });
   const [showControls, setShowControls] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [seeking, setSeeking] = useState<number | null>(null);
@@ -124,6 +132,7 @@ export default function VideoPlayer({
   const cycleLoop = () => {
     const next: LoopMode = loop === "off" ? "one" : loop === "one" ? "all" : "off";
     setLoop(next);
+    localStorage.setItem("ls-loop", next);
     showToast(
       next === "off" ? "Loop off" : next === "one" ? "Loop: this video" : "Loop: playlist",
     );
@@ -135,6 +144,11 @@ export default function VideoPlayer({
     if (document.fullscreenElement) document.exitFullscreen();
     else el.requestFullscreen?.().catch(() => {});
   };
+
+  const requestClose = useCallback(() => {
+    if (history.state?.lsPlayer) history.back(); // popstate -> onClose
+    else onClose();
+  }, [onClose]);
 
   // reset on video change
   useEffect(() => {
@@ -182,7 +196,7 @@ export default function VideoPlayer({
           cycleLoop();
           break;
         case "Escape":
-          if (!document.fullscreenElement) onClose();
+          if (!document.fullscreenElement) requestClose();
           break;
       }
       poke();
@@ -190,7 +204,16 @@ export default function VideoPlayer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loop, togglePlay, seekBy, poke, onClose]);
+  }, [loop, togglePlay, seekBy, poke, requestClose]);
+
+  // Back button / swipe-back closes the player instead of leaving the page
+  useEffect(() => {
+    if (!history.state?.lsPlayer) history.pushState({ lsPlayer: true }, "");
+    const onPop = () => onClose();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // lock body scroll while open
   useEffect(() => {
@@ -348,9 +371,16 @@ export default function VideoPlayer({
         }}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onLoadStart={(e) => {
+          // restore saved volume on every (re)mount
+          e.currentTarget.volume = volume;
+          e.currentTarget.muted = muted;
+        }}
         onVolumeChange={(e) => {
           setVolume(e.currentTarget.volume);
           setMuted(e.currentTarget.muted);
+          localStorage.setItem("ls-volume", String(e.currentTarget.volume));
+          localStorage.setItem("ls-muted", e.currentTarget.muted ? "1" : "0");
         }}
         onEnded={onEnded}
       />
@@ -380,7 +410,7 @@ export default function VideoPlayer({
         className={`absolute top-0 inset-x-0 flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-8 transition-opacity ${showControls ? "opacity-100" : "pointer-events-none opacity-0"}`}
       >
         <button
-          onClick={onClose}
+          onClick={requestClose}
           aria-label="Close player"
           className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 active:bg-white/25"
         >
